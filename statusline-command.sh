@@ -127,7 +127,7 @@ format_cost() {
 
 input=$(cat)
 
-{ IFS= read -r cwd; IFS= read -r model; IFS= read -r effort; IFS= read -r ctx_pct; IFS= read -r cost; IFS= read -r session_id; } \
+{ IFS= read -r cwd; IFS= read -r model; IFS= read -r effort; IFS= read -r ctx_pct; IFS= read -r ctx_tokens; IFS= read -r cost; IFS= read -r session_id; } \
     < <(printf '%s\n' "$input" | jq -r '
         def s: if type == "string" then . else "" end;
         ((.workspace.current_dir // .cwd // "") | s),
@@ -135,6 +135,7 @@ input=$(cat)
         ((.effort.level // "") | s),
         (if (.context_window.used_percentage | type) == "number"
          then (.context_window.used_percentage | tostring) else "" end),
+        ((.context_window.total_input_tokens // 0) + (.context_window.total_output_tokens // 0) | tostring),
         (if ((.cost.total_cost_usd | type) == "number" and .cost.total_cost_usd >= 0)
          then (.cost.total_cost_usd | tostring) else "" end),
         ((.session_id // "") | s)
@@ -169,6 +170,17 @@ if [[ -n $effort ]]; then
     else
         parts+=("$effort")
     fi
+fi
+
+if [[ $ctx_tokens =~ ^[0-9]+$ ]] && ((ctx_tokens > 0)); then
+    if ((ctx_tokens >= 1000000)); then
+        tok_fmt="$(awk "BEGIN { printf \"%.1fM\", $ctx_tokens/1000000 }")"
+    elif ((ctx_tokens >= 1000)); then
+        tok_fmt="$(awk "BEGIN { printf \"%.1fk\", $ctx_tokens/1000 }")"
+    else
+        tok_fmt="${ctx_tokens}"
+    fi
+    parts+=("${tok_fmt}")
 fi
 
 if [[ $ctx_pct =~ ^[0-9]+([.][0-9]+)?$ ]]; then
